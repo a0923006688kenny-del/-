@@ -387,6 +387,28 @@ export class City {
   }
   leave() { this.walking = false; this.kick() }
   show() { this.fire.start(this.az); this.kick() }
+  photo(kind, light) { // 照現在的方向和時間軸拍一張高解析度的圖，拍完全部還原
+    const phone = kind === 'phone', [W, H, q] = phone ? [430, 932, 3] : [1280, 720, 2], { r, scene, safe, mode, onSky } = this, sh = this.sun.shadow
+    const glow = [...this.b.values()].map((o) => o.mesh.material.userData.u.uSel), was = glow.map((u) => u.value), out = document.createElement('canvas'), bg = document.createElement('canvas'); let sky
+    try {
+      this.onSky = (s) => { sky = s }; this.setLight(light === 'party' ? 'night' : light); glow.forEach((u) => { u.value = 0 })
+      this.W = W; this.H = H; this.safe = phone ? [H * 0.36, 0, H * 0.13, 0] : [light === 'party' ? 120 : 40, 40, 40, 40] // 手機上面留給時鐘，下面留給按鈕
+      r.setPixelRatio(q); r.setSize(W, H, false); sh.mapSize.set(2048, 2048); sh.map?.dispose(); sh.map = null
+      this.fit(); this.place(this.dist * this.zoom, this.focus); if (this.wk) this.blend()
+      const see = this.cam.getWorldDirection(new THREE.Vector3())
+      this.fire.stop(); if (light === 'party') this.fire.still(Math.atan2(-see.x, -see.z), this.cam.fov, phone)
+      this.xmas?.step(1000, this.night)
+      bg.width = 4; bg.height = 512; const g = bg.getContext('2d'), k = g.createLinearGradient(0, 0, 0, 512); k.addColorStop(0, sky.top); k.addColorStop(1, sky.bot); g.fillStyle = k; g.fillRect(0, 0, 4, 512)
+      scene.background = new THREE.CanvasTexture(bg); scene.background.colorSpace = THREE.SRGBColorSpace
+      r.shadowMap.needsUpdate = true; r.render(scene, this.cam)
+      out.width = W * q; out.height = H * q; out.getContext('2d').drawImage(this.canvas, 0, 0, out.width, out.height)
+    } finally {
+      scene.background?.dispose(); scene.background = null; this.fire.stop(); glow.forEach((u, i) => { u.value = was[i] })
+      this.onSky = onSky; this.setLight(mode); this.resize(safe)
+      cancelAnimationFrame(this.raf); this.beat = this.clock = 0; this.tick() // 馬上重畫，畫面才不會閃
+    }
+    return out
+  }
   signs(max) { // 街上看得到的前幾棟，近的優先
     const now = performance.now(), eye = this.cam.position
     if (!this.seenAt || now - this.seenAt > 260) {

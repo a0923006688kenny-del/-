@@ -47,6 +47,10 @@ export class Fireworks {
     }
     this.t = 0; this.m.visible = true
   }
+  still(az, fov, tall) { // 停在五發都開著的那一刻，拍照用；直的照片天空高，往上放
+    this.start(az); this.shells.forEach((s, i) => { s.at = [0.2, 0.55, 0.85, 1.15, 1.3][i] ?? 9; s.y += tall ? [18, 34, 25, 40, 14][i] || 0 : 5; if (tall) { s.x *= 0.7; s.z *= 0.7 } }); this.step(1.75, fov)
+  }
+  stop() { this.t = -1; this.m.visible = false; this.glow.intensity = 0 }
   step(dt, fov = 24) {
     if (this.t < 0) return false
     this.m.material.size = 1.25 / Math.tan((fov * Math.PI) / 360) // three 的點大小不管視角，要自己換算
@@ -63,7 +67,7 @@ export class Fireworks {
     })
     this.glow.intensity = best * best * 260
     this.g.attributes.position.needsUpdate = this.g.attributes.color.needsUpdate = true
-    if (this.t > SHELLS * GAP + 2.7) { this.t = -1; this.m.visible = false; this.glow.intensity = 0 }
+    if (this.t > SHELLS * GAP + 2.7) this.stop()
     return this.t >= 0
   }
 }

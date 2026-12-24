@@ -68,6 +68,32 @@ function celebrate() { // 天色暗下來放一場煙火，放完還原
   showing = setTimeout(() => city.setLight($('#light [aria-pressed=true]').dataset.l), 9000)
 }
 
+function poster() { // 桌布：照現在看到的角度
+  if (!city) return
+  let kind = hero.clientWidth <= 620 ? 'phone' : 'wide', light = city.mode === 'now' ? (city.night > 0.6 ? 'night' : 'am') : city.mode, file = null, src = '', save = null
+  window.claude?.use?.('downloads').then((x) => { save = x }, () => {})
+  const K = { phone: '手機', wide: '電腦' }, L = { am: '白天', dusk: '黃昏', night: '夜晚', ...(city.wk ? {} : { party: '煙火' }) } // 在街上煙火會被樓擋住
+  const seg = (o, name, label) => `<div class="seg" role="group" aria-label="${label}">${Object.entries(o).map(([v, t]) => `<button type="button" data-${name}="${v}">${t}</button>`).join('')}</div>`
+  dialog(`<form method="dialog" class="poster"><h3>存成桌布</h3><div class="shot"><img alt="桌布預覽"></div>${seg(K, 'kind', '尺寸')}${seg(L, 'light', '光線')}<p id="pmsg" aria-live="polite"></p><div class="end"><button class="btn">關掉</button><button type="button" class="solid">存圖</button></div></form>`, (d) => {
+    const msg = $('#pmsg', d), hold = '在圖上長按（電腦按右鍵）也能存。'
+    const draw = () => {
+      $$('[data-kind]', d).forEach((b) => b.setAttribute('aria-pressed', b.dataset.kind === kind)); $$('[data-light]', d).forEach((b) => b.setAttribute('aria-pressed', b.dataset.light === light))
+      const c = city.photo(kind, light), mine = (file = {}), name = `${profile().name}-${L[light]}-${K[kind]}.jpg`
+      msg.textContent = `${c.width} × ${c.height}，照你剛才看的角度。${hold}`
+      c.toBlob((blob) => { if (file !== mine || !blob) return; Object.assign(mine, { filename: name, data: blob }); URL.revokeObjectURL(src); $('img', d).src = src = URL.createObjectURL(blob) }, 'image/jpeg', 0.92)
+    }
+    d.addEventListener('close', () => { URL.revokeObjectURL(src); file = null }, { once: true })
+    $('form', d).onclick = (e) => { const { kind: k, light: l } = e.target.dataset; if (k) kind = k; if (l) light = l; if (k || l) draw() }
+    $('.solid', d).onclick = async () => {
+      if (!file?.data) return
+      if (save) try { await save.save(file); msg.textContent = '存好了。' } catch (e) { msg.textContent = e?.code === 'declined' ? '沒有存。' : `這裡存不了檔案。${hold}` }
+      else if (link.mode === 'local') Object.assign(document.createElement('a'), { href: src, download: file.filename }).click()
+      else msg.textContent = `這裡存不了檔案。${hold}`
+    }
+    draw()
+  })
+}
+
 const SPECIAL = {
   '@tower': () => { const p = progress(state.daily); return { zone: 'study', title: p.plan ? `${p.plan.name}：蓋到 ${p.floors} 層` : '還沒開工的大樓', meta: p.plan ? `滿 ${p.plan.plan} 層完工，虛線是還沒蓋的` : '在日誌加一件有天數的事', to: '#log', act: '去日誌打勾' } },
   '@hall': () => ({ zone: 'life', title: '撲克館', meta: `答對 ${state.hands?.ok || 0} 題，每 10 題加蓋一層`, to: '#poker', act: '去牌桌練習' }),
@@ -150,6 +176,7 @@ setInterval(() => { if (city?.mode === 'now') city.setLight('now') }, 300000)
 $('#zin').onclick = () => city.nudge(0.75); $('#zout').onclick = () => city.nudge(1.33)
 $('#play').onclick = play
 $('#walk').onclick = () => street(!city.walking)
+$('#shot').onclick = poster
 $('#signs').onclick = (e) => { const t = e.target.closest('button'); if (t) pick(t.dataset.id) }
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#dlg').open) street(false) })
 document.addEventListener('alldone', () => toast('今天的都做完了', city && '放煙火', celebrate))
