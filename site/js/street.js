@@ -33,14 +33,14 @@ export class Fireworks {
   constructor(scene) {
     const n = SHELLS * SPARKS, g = this.g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
-    this.m = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.05, map: dot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+    this.m = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.05, map: dot(), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })) // 只加光不加不透明度，天空是網頁背景，不然熄掉的火花會變黑點
     this.m.frustumCulled = false; this.m.visible = false
     this.glow = new THREE.PointLight('#fff', 0, 130, 1.1); scene.add(this.m, this.glow)
     this.v = new Float32Array(n * 3); this.c = new THREE.Color(); this.t = -1
   }
-  start() {
+  start(az = -0.5) { // 一律放在城市後方的天空，不管現在從哪個方向看
     const cols = ['#ff6a4a', '#ffd257', '#7ee0a0', '#8fb7ff', '#ff9ad5', '#fff1c9']
-    this.shells = Array.from({ length: SHELLS }, (_, i) => ({ at: i * GAP + Math.random() * 0.3, x: (Math.random() - 0.5) * 62, y: 25 + Math.random() * 12, z: (Math.random() - 0.5) * 36, c: new THREE.Color(cols[i % cols.length]), r: 10 + Math.random() * 7 }))
+    this.shells = Array.from({ length: SHELLS }, (_, i) => { const a = ((i * 0.38 + Math.random() * 0.2) % 1 - 0.5) * 78, b = -16 - Math.random() * 12; return { at: i * GAP + Math.random() * 0.3, x: a * Math.cos(az) + b * Math.sin(az), y: 31 + Math.random() * 11, z: b * Math.cos(az) - a * Math.sin(az), c: new THREE.Color(cols[i % cols.length]), r: 10 + Math.random() * 7 } })
     for (let i = 0; i < SHELLS * SPARKS; i++) { // 球面上平均散開
       const k = i % SPARKS, y = 1 - (2 * k + 1) / SPARKS, q = Math.sqrt(1 - y * y), a = k * 2.39996, s = this.shells[Math.floor(i / SPARKS)].r * (0.86 + Math.random() * 0.2)
       this.v.set([q * Math.cos(a) * s, y * s, q * Math.sin(a) * s], i * 3)

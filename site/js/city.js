@@ -386,7 +386,7 @@ export class City {
     this.walk.startAt(this.b.get(this.sel)?.c); this.walking = true; this.hold = false; this.home()
   }
   leave() { this.walking = false; this.kick() }
-  show() { this.fire.start(); this.kick() }
+  show() { this.fire.start(this.az); this.kick() }
   signs(max) { // 街上看得到的前幾棟，近的優先
     const now = performance.now(), eye = this.cam.position
     if (!this.seenAt || now - this.seenAt > 260) {
