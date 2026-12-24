@@ -20,17 +20,20 @@
   <canvas id="scene" aria-label="3D 城市模型，左右拖曳可以旋轉，點一棟樓看它是什麼"></canvas>
   <div id="title"><h1 id="name">我的地段</h1><p id="lead">每做完一件事，就在這裡蓋一棟樓。</p></div>
   <div id="tags"></div>
+  <div id="signs"></div>
   <svg id="leader" aria-hidden="true"><path/><circle r="4.500"/></svg>
   <article id="card" hidden></article>
   <div id="view">
     <div id="light" role="group" aria-label="光線"></div>
     <div class="zoom"><button type="button" id="zin" aria-label="拉近">＋</button><button type="button" id="zout" aria-label="拉遠">－</button></div>
+    <button type="button" id="walk">走進街上</button>
   </div>
   <div id="time">
     <button type="button" id="play" aria-label="從頭播放"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
     <div class="track"><div id="weeks" aria-hidden="true"></div><input type="range" id="when" min="0" max="1" value="1" step="1" aria-label="時間軸"></div>
     <output id="count"></output>
   </div>
+  <p id="hint">左右拖曳轉頭，點房子看它是什麼</p>
 </section>
 
 <main>

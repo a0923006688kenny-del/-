@@ -1,6 +1,8 @@
 // 3D 量體模型：一塊模型底板、一張都市計畫圖、一棟一棟的樓
 import * as THREE from '../vendor/three.module.min.js'
 import { BOARD, PARK, ROADS, makePlan, inset, sub, bil, center, rng } from './layout.js'
+import { Walk, Fireworks, XmasTree, festival, PLAZA } from './street.js'
+import { Pace } from './pace.js'
 
 export const ZONES = {
   work: { fill: '#efa195', deep: '#c93a2b' },
@@ -11,6 +13,7 @@ export const ZONES = {
 }
 const FLOOR = 0.36 // 單字大樓一層的高度
 const TOWER_FLOORS = 90
+const EYE_UP = 1.8
 
 // 太陽高度角與方位角（弧度），夠畫光影用的近似式
 export function sun(date, lat = 24.15, lon = 120.67) {
@@ -200,6 +203,10 @@ export class City {
     this.safe = [0, 0, 0, 0]; this.b = new Map(); this.day = Infinity; this.sel = null; this.zone = null; this.night = 0
     this.lines = new THREE.LineBasicMaterial({ color: '#22252b', transparent: true, opacity: 0.4 })
     this.base(); this.streetTrees(); this.cars(); this.controls()
+    this.walk = new Walk(); this.walking = false; this.wk = 0; this.fire = new Fireworks(this.scene); this.from = new THREE.PerspectiveCamera()
+    if (festival() === 'xmas') this.xmas = new XmasTree(this.scene, this.lines)
+    this.pace = new Pace((level) => { this.level = level; this.sharp() })
+    canvas.addEventListener('webglcontextrestored', () => { this.tex.needsUpdate = true; this.dirty = true; this.kick() }) // 手機切出去再回來
     this.clock = performance.now(); this.live = true
     new IntersectionObserver(([e]) => { this.live = e.isIntersecting; if (this.live) this.kick() }).observe(canvas)
     document.addEventListener('visibilitychange', () => this.kick())
@@ -231,13 +238,13 @@ export class City {
 
   curbs(plan) { // 街廓比路面高一點
     if (this.curb) { this.scene.remove(this.curb); this.curb.geometry.dispose() }
-    const p = [], n = [], u = [], add = (v, nn) => { p.push(...v); n.push(...nn); u.push(v[0] / BOARD.w + 0.5, 0.5 - v[2] / BOARD.d) }
+    const p = [], n = [], u = [], add = (v, nn, at = v) => { p.push(...v); n.push(...nn); u.push(at[0] / BOARD.w + 0.5, 0.5 - at[2] / BOARD.d) }
     const y = 0.32
     for (const q of [...Object.values(plan).flatMap((z) => z.blocks), PARK]) {
       for (const [a, b, c] of [[0, 2, 1], [0, 3, 2]]) for (const i of [a, b, c]) add([q[i][0], y, q[i][1]], [0, 1, 0])
       q.forEach((s, i) => {
         const e = q[(i + 1) % 4], l = Math.hypot(e[0] - s[0], e[1] - s[1]), nn = [(e[1] - s[1]) / l, 0, -(e[0] - s[0]) / l]
-        for (const v of [[e, 0], [s, 0], [s, y], [e, 0], [s, y], [e, y]]) add([v[0][0], v[1], v[0][1]], nn)
+        for (const v of [[e, 0], [s, 0], [s, y], [e, 0], [s, y], [e, y]]) add([v[0][0], v[1], v[0][1]], nn, [-56.4, 0, 20]) // 側面取路面的灰，不然會吃到地界的黑線
       })
     }
     const g = new THREE.BufferGeometry(), f = (a, k) => new THREE.Float32BufferAttribute(a, k)
@@ -319,8 +326,8 @@ export class City {
     const r = rng('grove'), grove = []
     for (let i = 0, guard = 0; grove.length < Math.min(600, data.trees) && guard < 9000; guard++) {
       const p = bil(inset(PARK, 1.6), r(), r()), k = 0.6 + r() * 0.65
-      const pond = ((p[0] - 0.5) / 12.2) ** 2 + ((p[1] - 1.2) / 8) ** 2 < 1, hut = p[0] < -11.5 && p[1] < -2
-      if (!pond && !hut) grove.push([...p, k])
+      const pond = ((p[0] - 0.5) / 12.2) ** 2 + ((p[1] - 1.2) / 8) ** 2 < 1, hut = p[0] < -11.5 && p[1] < -2, plaza = Math.hypot(p[0] - PLAZA[0], p[1] - PLAZA[1]) < 4
+      if (!pond && !hut && !plaza) grove.push([...p, k])
     }
     this.plant(grove, ...this.grove)
     this.targets(); this.setNight(this.night); this.dirty = true; this.kick()
@@ -373,7 +380,22 @@ export class City {
   }
   pickZone(z) { this.zone = z; this.highlight() }
   home() { this.want.focus.set(0, 0, 0); this.want.zoom = 1; this.kick() }
-  nudge(f) { this.want.zoom = Math.min(1.25, Math.max(0.28, this.want.zoom * f)); this.kick() }
+  nudge(f) { if (this.walking) this.walk.push -= Math.log(f) * 20; else this.want.zoom = Math.min(1.25, Math.max(0.28, this.want.zoom * f)); this.kick() }
+
+  enter() { // 從空中降到街上；選著哪棟就走到哪棟前面
+    this.walk.startAt(this.b.get(this.sel)?.c); this.walking = true; this.hold = false; this.home()
+  }
+  leave() { this.walking = false; this.kick() }
+  show() { this.fire.start(); this.kick() }
+  signs(max) { // 街上看得到的前幾棟，近的優先
+    const now = performance.now(), eye = this.cam.position
+    if (!this.seenAt || now - this.seenAt > 260) {
+      this.seenAt = now; const all = [...this.b.values()].filter((o) => o.id[0] !== '@' && o.cur > 0.9), mesh = all.map((o) => o.mesh), ray = new THREE.Raycaster(), v = new THREE.Vector3()
+      this.seen = all.map((o) => [Math.hypot(o.c[0] - eye.x, o.c[1] - eye.z), o]).filter(([d, o]) => d < 46 && Math.abs(v.set(o.c[0], 2, o.c[1]).project(this.cam).x) < 1 && v.z < 1).sort((a, b) => a[0] - b[0]).slice(0, 12)
+        .filter(([, o]) => { ray.set(eye, v.set(o.c[0], Math.min(o.h * 0.6, 3), o.c[1]).sub(eye).normalize()); return ray.intersectObjects(mesh)[0]?.object === o.mesh }).slice(0, max)
+    }
+    return this.seen.map(([, o]) => { const d = Math.hypot(o.c[0] - eye.x, o.c[1] - eye.z), v = new THREE.Vector3(o.c[0], Math.min(o.h * 0.8, EYE_UP + d * 0.2), o.c[1]).project(this.cam); return { id: o.id, x: (v.x + 1) * this.W / 2, y: (1 - v.y) * this.H / 2, ok: v.z < 1 } })
+  }
 
   setLight(mode) { // now｜am｜dusk｜night
     this.mode = mode
@@ -398,6 +420,7 @@ export class City {
       if (!p) return
       const dx = e.clientX - p[0], dy = e.clientY - p[1]; P.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy)
       if (P.size === 2) { const [a, b] = [...P.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) this.nudge(gap / g); gap = g }
+      else if (moved > 4 && this.walking) { this.walk.look(dx, e.pointerType === 'mouse' ? dy : 0); c.setPointerCapture?.(e.pointerId) }
       else if (moved > 4) { this.az -= dx * 0.006; if (e.pointerType === 'mouse') this.pol = Math.min(1.3, Math.max(0.45, this.pol - dy * 0.005)); c.setPointerCapture?.(e.pointerId) }
       this.kick()
     })
@@ -415,12 +438,18 @@ export class City {
   resize(safe) {
     this.safe = safe; const w = this.canvas.clientWidth, h = this.canvas.clientHeight
     if (!w || !h) return
-    this.r.setPixelRatio(Math.min(devicePixelRatio, w < 800 ? 2 : 1.75)); this.r.setSize(w, h, false); this.W = w; this.H = h; this.fit(); this.dirty = true; this.kick()
+    this.W = w; this.H = h; this.sharp(); this.fit(); this.pace.reset()
+  }
+  sharp() { // 解析度和陰影，跟不上時降級
+    const n = this.level || 0, top = Math.min(devicePixelRatio, this.W < 800 ? 2 : 1.75), s = this.sun.shadow, size = n || this.W < 800 ? 1024 : 2048
+    this.r.setPixelRatio(Math.min(top, [top, 1.5, 1.1, 0.8][n])); this.r.setSize(this.W, this.H, false)
+    if (s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null }
+    this.dirty = true; this.kick()
   }
   place(d, f) { const s = Math.sin(this.pol); this.cam.position.set(f.x + d * s * Math.sin(this.az), f.y + d * Math.cos(this.pol), f.z + d * s * Math.cos(this.az)); this.cam.lookAt(f); this.cam.updateMatrixWorld() }
   fit() { // 讓整塊底板剛好放進文字和時間軸之間
     const { W, H, cam } = this, [t, r, b, l] = this.safe, sw = W - l - r, sh = H - t - b, o = new THREE.Vector3(), v = new THREE.Vector3()
-    cam.clearViewOffset(); cam.aspect = W / H; cam.updateProjectionMatrix()
+    cam.fov = 24; cam.near = 10; cam.clearViewOffset(); cam.aspect = W / H; cam.updateProjectionMatrix()
     const az = this.az, slim = W <= 620, bleed = slim ? 1.34 : 1.03, pts = []
     if (!this.touched) this.pol = slim ? 0.76 : 0.98
     for (const x of [-1, 1]) for (const z of [-1, 1]) pts.push([(x * BOARD.w) / 2, -2.4, (z * BOARD.d) / 2], [x * 44, 16, z * 36])
@@ -437,6 +466,12 @@ export class City {
     this.off = [cx - (l + sw / 2), cy - (t + sh / 2)]
     cam.setViewOffset(W, H, this.off[0], this.off[1], W, H)
   }
+  blend() { // 空中和街上兩個鏡位之間的過渡
+    const { cam, from, W, H } = this, k = this.wk * this.wk * (3 - 2 * this.wk), far = (1 - k) ** 2.6
+    from.position.copy(cam.position); from.quaternion.copy(cam.quaternion); this.walk.pose(cam)
+    cam.position.lerp(from.position, far); cam.quaternion.slerp(from.quaternion, 1 - k ** 2.2)
+    cam.fov = 24 + ((W / H < 1 ? 70 : 48) - 24) * k; cam.near = 0.25; cam.setViewOffset(W, H, this.off[0] * (1 - k), this.off[1] * (1 - k), W, H); cam.updateMatrixWorld()
+  }
   project(id) { // 樓頂在畫面上的位置
     const o = this.b.get(id); if (!o || !this.W) return null
     const top = id === '@tower' ? Math.max(o.h, 3) : o.h
@@ -445,11 +480,15 @@ export class City {
   toScreen(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.cam); return [(v.x + 1) * this.W / 2, (1 - v.y) * this.H / 2] }
   zoneAt(z) { const c = z === 'park' ? center(PARK) : this.plan?.[z].center; return c && this.toScreen(c[0], z === 'work' ? 23 : z === 'study' ? 9 : z === 'park' ? 5 : 8, c[1]) }
 
-  kick() { if (!this.raf && this.live && !document.hidden) this.raf = requestAnimationFrame(() => this.tick()) }
+  kick() { if (!this.live || document.hidden) this.beat = 0; else if (!this.raf) this.raf = requestAnimationFrame(() => this.tick()) }
   tick() {
     this.raf = 0
-    const now = performance.now(), dt = Math.min(0.05, (now - this.clock) / 1000); this.clock = now
     if (!this.W) return
+    const now = performance.now(), slim = this.W < 800
+    if (this.beat) this.pace.frame(now - this.beat)
+    this.beat = now
+    if (slim && this.idle && now - this.clock < 30) return this.kick() // 手機上只剩車子在動時，一秒 30 格就好
+    const dt = Math.min(0.05, (now - this.clock) / 1000); this.clock = now
     const e = 1 - Math.exp(-dt * 6); let busy = !this.reduced
     if (this.anim) {
       let on = false
@@ -466,10 +505,16 @@ export class City {
       this.drive(dt); if (this.jib) this.jib.rotation.y += dt * 0.1
       if (!this.touched) this.az = -0.5 + Math.sin(now / 9000) * 0.13
     }
-    this.place(this.dist * this.zoom, this.focus)
+    const to = this.walking ? 1 : 0
+    if (this.wk !== to) { this.wk = this.reduced ? to : Math.min(1, Math.max(0, this.wk + (to ? dt : -dt) / 2.2)); busy = this.anim = true; if (!this.wk) this.fit() }
+    if (this.wk && this.walk.step(dt, this.walking && this.wk === 1 && !this.hold && !this.reduced ? 2.6 : 0)) busy = true
+    if (this.fire.step(dt, this.wk ? this.cam.fov : 24)) busy = true
+    this.xmas?.step(now, this.night)
+    this.idle = !this.anim && !this.wk && this.fire.t < 0 && Math.abs(dz) < 0.001
+    this.place(this.dist * this.zoom, this.focus); if (this.wk) this.blend()
     if (this.dirty) { this.r.shadowMap.needsUpdate = true; this.dirty = false }
     this.r.render(this.scene, this.cam); this.onFrame?.()
-    if (busy) this.kick()
+    if (busy) this.kick(); else this.beat = 0
   }
 }
 

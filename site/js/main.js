@@ -3,6 +3,7 @@ import { state, link, onChange, start, saveBuilding, removeBuilding } from './st
 import { renderLog, wireLog, progress } from './log.js'
 import { renderConsent, wireConsent } from './consent.js'
 import { renderDrill, wireDrill } from './drill.js'
+import { festival } from './street.js'
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 const profile = () => state.profile || { name: document.title, roads: [] }
@@ -16,8 +17,9 @@ async function boot() {
   try {
     ({ City } = await import('./city.js'))
     city = new City($('#scene'), { reduced, onPick: (id) => pick(id), onSky: ({ top, bot, dark }) => { hero.style.setProperty('--sky-top', top); hero.style.setProperty('--sky-bot', bot); hero.classList.toggle('dark', dark) } })
-  } catch (e) { console.error(e); hero.style.height = 'auto'; hero.style.minHeight = '300px'; $('#view').hidden = $('#time').hidden = true; $('#lead').textContent += '（這台裝置畫不出 3D，下面的清單一樣能用。）'; return }
+  } catch (e) { console.error(e); hero.style.height = 'auto'; hero.style.minHeight = '300px'; hero.classList.add('flat'); lists(); return }
   city.onFrame = overlay
+  const newyear = () => { if (festival() === 'newyear' && city.live && city.fire.t < 0 && !reduced) city.show() }; setInterval(newyear, 9000)
   const size = () => { const w = hero.clientWidth, h = hero.clientHeight, narrow = w <= 620, t = $('#title').getBoundingClientRect(), b = hero.getBoundingClientRect(); city.resize(narrow ? [t.bottom - b.top + 40, 0, 262, 0] : w < 1000 ? [t.bottom - b.top - 10, 20, 96, 20] : [64, 40, 96, Math.min(300, w * 0.16)]) }
   new ResizeObserver(size).observe(hero); size(); document.fonts?.ready.then(size)
   feed()
@@ -47,10 +49,23 @@ function mark() {
 }
 function scrub(v) { $('#when').value = v; mark(); city?.setDay(v) }
 function play() {
-  cancelAnimationFrame(playing); const a = +$('#when').min, t0 = performance.now(), dur = 5200; pick(null); city.home()
+  street(false); cancelAnimationFrame(playing); const a = +$('#when').min, t0 = performance.now(), dur = 5200; pick(null); city.home()
   for (const o of city.b.values()) if (o.id[0] !== '@') { o.cur = 0 }
   const step = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / dur)); scrub(Math.round(a + (today - a) * k)); if (k < 1) playing = requestAnimationFrame(step); else { playing = 0; setTimeout(choose, 500) } }
   playing = requestAnimationFrame(step)
+}
+
+function street(on) { // 在空中和街上之間切換
+  if (!city || city.walking === on) return
+  if (on) { cancelAnimationFrame(playing); if (playing) { playing = 0; scrub(today) } city.enter(); pick(null) } else city.leave()
+  hero.classList.toggle('walk', on); $('#walk').textContent = on ? '回到空中' : '走進街上'
+  $('#zin').setAttribute('aria-label', on ? '往前走' : '拉近'); $('#zout').setAttribute('aria-label', on ? '往後退' : '拉遠')
+}
+let showing = 0
+function celebrate() { // 天色暗下來放一場煙火，放完還原
+  if (!city) return
+  street(false); pick(null); hero.scrollIntoView(); clearTimeout(showing); city.setLight('night'); city.show()
+  showing = setTimeout(() => city.setLight($('#light [aria-pressed=true]').dataset.l), 9000)
 }
 
 const SPECIAL = {
@@ -58,7 +73,8 @@ const SPECIAL = {
   '@hall': () => ({ zone: 'life', title: '撲克館', meta: `答對 ${state.hands?.ok || 0} 題，每 10 題加蓋一層`, to: '#poker', act: '去牌桌練習' }),
 }
 function pick(id, fly) {
-  sel = id; city?.select(id, fly); const c = $('#card'), b = state.buildings.find((x) => x.id === id), sp = SPECIAL[id]?.()
+  if (fly) street(false)
+  sel = id; if (city) city.hold = !!id; city?.select(id, fly); const c = $('#card'), b = state.buildings.find((x) => x.id === id), sp = SPECIAL[id]?.()
   if (!b && !sp) { sel = null; c.hidden = true; $('#leader').style.visibility = 'hidden'; if (id === null && !fly) city?.home(); return }
   const x = sp || { zone: b.zone, title: b.title, meta: [ZN[b.zone], b.kind, b.date.replaceAll('-', '/')].filter(Boolean).join('　') }, url = safeUrl(b?.url)
   c.innerHTML = `<button type="button" class="x" aria-label="關掉">×</button><h3>${esc(x.title)}</h3><p><span class="z" style="background:var(--${esc(x.zone)})"></span>${esc(x.meta)}</p><div class="row">${sp ? `<a href="${x.to}">${x.act}</a>` : `${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">打開</a>` : ''}<button type="button" class="link" data-edit>改資料</button>`}</div>`
@@ -69,6 +85,7 @@ function pick(id, fly) {
 function overlay() { // 標籤和說明卡跟著模型走
   const W = hero.clientWidth, H = hero.clientHeight, narrow = W <= 620
   hero.classList.toggle('near', city.want.zoom < 0.85) // 拉近時標題會蓋在樓上，先收起來
+  signs(W)
   for (const t of $$('#tags button')) { const q = city.zoneAt(t.dataset.z), w = t.offsetWidth; if (!q) continue; t.style.transform = `translate(${Math.max(8, Math.min(W - w - 8, q[0] - w / 2))}px,${q[1] - 14}px)`; t.style.visibility = q[1] < 60 || q[1] > H - 110 || city.want.zoom < 0.7 ? 'hidden' : '' }
   const c = $('#card'), l = $('#leader path'); if (c.hidden || !sel) return
   const q = city.project(sel); if (!q) return
@@ -80,13 +97,25 @@ function overlay() { // 標籤和說明卡跟著模型走
   $('#leader circle').setAttribute('cx', q[0]); $('#leader circle').setAttribute('cy', q[1])
 }
 
+function signs(W) { // 街上的招牌，近的先放，疊到的不放
+  const box = $('#signs'), list = city.wk === 1 ? city.signs(W <= 620 ? 4 : 6) : [], put = []
+  while (box.children.length < list.length) box.append(Object.assign(document.createElement('button'), { type: 'button' }))
+  Array.from(box.children).forEach((e, i) => {
+    const s = list[i], b = s && state.buildings.find((x) => x.id === s.id); if (!b || !s.ok) { e.style.visibility = 'hidden'; return }
+    if (e.dataset.id !== s.id) { e.dataset.id = s.id; e.textContent = b.title; e.style.setProperty('--c', `var(--${b.zone in ZN ? b.zone : 'life'})`) }
+    const w = e.offsetWidth, h = e.offsetHeight, x = Math.max(8, Math.min(W - w - 8, s.x - w / 2)), y = Math.max(16, s.y - h), hit = s.x < 0 || s.x > W || put.some((p) => x < p[0] + p[2] + 6 && p[0] < x + w + 6 && y < p[1] + p[3] + 6 && p[1] < y + h + 6)
+    e.style.visibility = hit ? 'hidden' : 'visible'; if (hit) return
+    put.push([x, y, w, h]); e.style.transform = `translate(${x}px,${y}px)`
+  })
+}
+
 /* ── 清單 ── */
 function lists() {
   const word = $('#q').value.trim().toLowerCase(), bs = [...state.buildings].sort((a, b) => (a.date < b.date ? 1 : -1)), n = bs.length
   const first = bs.at(-1)?.date
   $('#name').textContent = profile().name
   const say = n ? `從 ${toDate(first).getMonth() + 1} 月到現在，你用 Claude 做了 ${n} 件東西。|一件蓋一棟，點樓就能打開。` : link.mode === 'cloud' && link.loaded ? '這塊地還是素地。在下面的清單蓋第一棟。' : '每做完一件事，就在這裡蓋一棟樓。'
-  $('#lead').innerHTML = say.split('|').map((t) => `<span>${esc(t)}</span>`).join('')
+  $('#lead').innerHTML = (hero.classList.contains('flat') ? say.replace('，點樓就能打開', '') + '|這台裝置畫不出 3D，下面的清單一樣能用。' : say).split('|').map((t) => `<span>${esc(t)}</span>`).join('')
   $('#workslead').textContent = n ? `${n} 棟，日期是最後一次更新。按右邊的圖示，回到城市看它在哪。` : '還沒有建物。'
   const zones = ['work', 'study', 'tool', 'life', 'park'], hit = bs.filter((b) => !word || `${b.title} ${ZN[b.zone]} ${b.kind}`.toLowerCase().includes(word))
   $('#list').innerHTML = zones.map((z) => { const l = hit.filter((b) => b.zone === z); return l.length ? `<div class="zone" style="--c:var(--${z})"><h3><i></i>${ZN[z]}<b>${l.length}</b></h3>${l.map((b) => { const u = safeUrl(b.url); return `<div class="item">${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(b.title)}</a>` : `<span class="n">${esc(b.title)}</span>`}<time datetime="${esc(b.date)}">${toDate(b.date).getMonth() + 1}/${toDate(b.date).getDate()}</time><button type="button" data-see="${esc(b.id)}" aria-label="在城市裡看「${esc(b.title)}」"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-11.5A7 7 0 0 0 5 9.500C5 14.900 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.400"/></svg></button></div>` }).join('')}</div>` : '' }).join('') || `<p class="none">${word ? '找不到，換個字試試。' : ''}</p>`
@@ -120,6 +149,10 @@ $('#light').onclick = (e) => { const v = e.target.dataset.l; if (v) { city.setLi
 setInterval(() => { if (city?.mode === 'now') city.setLight('now') }, 300000)
 $('#zin').onclick = () => city.nudge(0.75); $('#zout').onclick = () => city.nudge(1.33)
 $('#play').onclick = play
+$('#walk').onclick = () => street(!city.walking)
+$('#signs').onclick = (e) => { const t = e.target.closest('button'); if (t) pick(t.dataset.id) }
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#dlg').open) street(false) })
+document.addEventListener('alldone', () => toast('今天的都做完了', city && '放煙火', celebrate))
 $('#when').oninput = (e) => { cancelAnimationFrame(playing); playing = 0; mark(); city?.setDay(+e.target.value) }
 $('#tags').onclick = (e) => { const t = e.target.closest('button'); if (!t) return; const z = city.zone === t.dataset.z ? null : t.dataset.z; pick(null); city.pickZone(z); $$('#tags button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.z === z)) }
 $('#q').oninput = lists; $('#add').onclick = () => form()

@@ -30,6 +30,7 @@ export function wireLog() {
     if (t) {
       const id = t.dataset.id, k = key()
       update('daily', (d) => { d ||= blank(); const s = new Set(d.log[k] || []); s.has(id) ? s.delete(id) : s.add(id); if (s.size) d.log[k] = [...s]; else delete d.log[k]; return d })
+      const d = state.daily, now = d.log[k] || []; if (now.includes(id) && d.items.every((i) => now.includes(i.id))) document.dispatchEvent(new Event('alldone'))
       $(`.task[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true })
     } else if (e.target.id === 'edit') editItems()
     else if (e.target.id === 'setbase') setBase()
