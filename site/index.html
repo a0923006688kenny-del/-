@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>我的地段</title>
+<meta name="claude:search" content="個人網站，做成一塊 3D 都市計畫模型。每件做過的東西是一棟樓，依工作、課業、工具、生活分區，可以轉動、縮放、拉時間軸看它一棟一棟蓋起來，光線跟著當地時間變。下方有每日施工日誌、共有土地多數決試算、德州撲克跟注棄牌練習，和全部建物清單。">
+<meta name="color-scheme" content="light dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="bar"><claude-header><nav aria-label="網站">
+  <a href="#city">城市</a><a href="#log">日誌</a><a href="#consent">整合試算</a><a href="#poker">牌桌</a><a href="#works">清單</a>
+</nav></claude-header></header>
+
+<section id="city" aria-label="城市模型">
+  <canvas id="scene" aria-label="3D 城市模型，左右拖曳可以旋轉，點一棟樓看它是什麼"></canvas>
+  <div id="title"><h1 id="name">我的地段</h1><p id="lead">每做完一件事，就在這裡蓋一棟樓。</p></div>
+  <div id="tags"></div>
+  <svg id="leader" aria-hidden="true"><path/><circle r="4.500"/></svg>
+  <article id="card" hidden></article>
+  <div id="view">
+    <div id="light" role="group" aria-label="光線"></div>
+    <div class="zoom"><button type="button" id="zin" aria-label="拉近">＋</button><button type="button" id="zout" aria-label="拉遠">－</button></div>
+  </div>
+  <div id="time">
+    <button type="button" id="play" aria-label="從頭播放"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+    <div class="track"><div id="weeks" aria-hidden="true"></div><input type="range" id="when" min="0" max="1" value="1" step="1" aria-label="時間軸"></div>
+    <output id="count"></output>
+  </div>
+</section>
+
+<main>
+  <section id="log">
+    <div class="head"><h2>今天的工地</h2><p id="logday"></p></div>
+    <div id="logbody"></div>
+  </section>
+
+  <section id="consent">
+    <div class="head"><h2>共有土地還差誰點頭</h2>
+      <p>填每位共有人的權利範圍和態度，馬上知道能不能走多數決；不能的話，告訴你下一個先談誰最省力。</p></div>
+    <div id="consentbody"></div>
+  </section>
+
+  <section id="poker">
+    <div class="head"><h2>對手全下，跟還是棄</h2>
+      <p>對手的範圍攤開給你看，勝率把剩下的牌全部跑過一遍算出來。十題一輪，只報對錯，錯的最後重考。</p></div>
+    <div id="pokerbody"></div>
+  </section>
+
+  <section id="works">
+    <div class="head"><h2>全部建物</h2><p id="workslead"></p></div>
+    <div class="tools"><input type="search" id="q" placeholder="找建物，例如：容積" aria-label="找建物" autocomplete="off"><button type="button" id="add" class="solid">蓋一棟新的</button></div>
+    <div id="list"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="block">
+    <dl id="sheet"></dl>
+  </div>
+</footer>
+
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
